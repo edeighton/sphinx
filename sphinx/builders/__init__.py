@@ -594,12 +594,16 @@ class Builder:
             next(progress)
 
         tasks = ParallelTasks(nproc)
-        for chunk in chunks:
-            tasks.add_task(read_process, chunk, merge)
-
-        # make sure all threads have finished
-        tasks.join()
-        logger.info('')
+        try:
+            for chunk in chunks:
+                tasks.add_task(read_process, chunk, merge)
+        except:
+            tasks.join()
+            raise
+        finally:
+            # make sure all threads have finished
+            tasks.join()
+            logger.info('')
 
     @final
     def read_doc(self, docname: str, *, _cache: bool = True) -> None:
@@ -774,17 +778,22 @@ class Builder:
             next(progress)
 
         self.app.phase = BuildPhase.RESOLVING
-        for chunk in chunks:
-            arg = []
-            for docname in chunk:
-                doctree = self.env.get_and_resolve_doctree(docname, self)
-                self.write_doc_serialized(docname, doctree)
-                arg.append((docname, doctree))
-            tasks.add_task(write_process, arg, on_chunk_done)
+        try:
+            for chunk in chunks:
+                arg = []
+                for docname in chunk:
+                    doctree = self.env.get_and_resolve_doctree(docname, self)
+                    self.write_doc_serialized(docname, doctree)
+                    arg.append((docname, doctree))
+                tasks.add_task(write_process, arg, on_chunk_done)
+        except:
+            tasks.join()
+            raise
+        finally:
+            # make sure all threads have finished
+            tasks.join()
+            logger.info('')
 
-        # make sure all threads have finished
-        tasks.join()
-        logger.info('')
 
     def prepare_writing(self, docnames: Set[str]) -> None:
         """A place where you can add logic before :meth:`write_doc` is run"""
